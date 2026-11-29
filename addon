@@ -1,300 +1,295 @@
 -- ============================================================================
--- MEOW HUB • ADDON MODULE (WATERMARK, TOASTS, PLAYER LIST, TRACERS, SPIDER-SENSE, FX, FREECAM)
--- Использует единую таблицу EXT = {} -> всего 1 local переменная, лимит Luau невозможен!
+-- MEOW HUB • ADDON MODULE (100% CLEAN SYNTAX • NO ROOT RETURN)
 -- ============================================================================
-local EXT = {}
+do
+	local EXT = {}
 
-EXT.Players = game:GetService("Players")
-EXT.TweenService = game:GetService("TweenService")
-EXT.UserInputService = game:GetService("UserInputService")
-EXT.RunService = game:GetService("RunService")
-EXT.SoundService = game:GetService("SoundService")
-EXT.Workspace = game:GetService("Workspace")
-EXT.Camera = EXT.Workspace.CurrentCamera
+	EXT.Players = game:GetService("Players")
+	EXT.TweenService = game:GetService("TweenService")
+	EXT.UserInputService = game:GetService("UserInputService")
+	EXT.RunService = game:GetService("RunService")
+	EXT.SoundService = game:GetService("SoundService")
+	EXT.Workspace = game:GetService("Workspace")
+	EXT.Camera = EXT.Workspace.CurrentCamera
 
-EXT.player = EXT.Players.LocalPlayer
-EXT.playerGui = EXT.player:WaitForChild("PlayerGui")
+	EXT.player = EXT.Players.LocalPlayer
+	EXT.playerGui = EXT.player:WaitForChild("PlayerGui")
 
-EXT.NEON = {
-	Pink = Color3.fromRGB(255, 110, 200),
-	Purple = Color3.fromRGB(165, 95, 255),
-	SoftBlue = Color3.fromRGB(95, 180, 255),
-	Mint = Color3.fromRGB(80, 245, 175),
-	Crimson = Color3.fromRGB(255, 65, 85)
-}
+	EXT.NEON = {
+		Pink = Color3.fromRGB(255, 110, 200),
+		Purple = Color3.fromRGB(165, 95, 255),
+		SoftBlue = Color3.fromRGB(95, 180, 255),
+		Mint = Color3.fromRGB(80, 245, 175),
+		Crimson = Color3.fromRGB(255, 65, 85)
+	}
 
-function EXT.corner(parent, r)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, r or 12)
-	c.Parent = parent
-	return c
-end
-
--- Очистка старого аддона при перезапуске
-for _, oldName in ipairs({"MeowExtHudGui", "MeowSpiderSenseGhosts"}) do
-	local oldObj = EXT.playerGui:FindFirstChild(oldName) or EXT.Workspace:FindFirstChild(oldName)
-	if oldObj then oldObj:Destroy() end
-end
-
--- Ждём появления основного окна MeowHubUI
-EXT.hubGui = EXT.playerGui:WaitForChild("MeowHubUI", 10)
-if not EXT.hubGui then
-	warn("[MeowHub Addon] Сначала запусти основной скрипт MeowHub!")
-	return
-end
-
-EXT.mainWin = EXT.hubGui:FindFirstChildOfClass("Frame")
-EXT.pagesFrame = nil
-for _, ch in ipairs(EXT.mainWin:GetChildren()) do
-	if ch:IsA("Frame") and ch.ClipsDescendants == true then
-		EXT.pagesFrame = ch
-		break
+	function EXT.corner(parent, r)
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, r or 12)
+		c.Parent = parent
+		return c
 	end
-end
 
-EXT.pages = {}
-local orderNames = {"Main", "Player", "Visuals", "Random", "Misc", "Settings"}
-local sfIdx = 0
-for _, item in ipairs(EXT.pagesFrame:GetChildren()) do
-	if item:IsA("ScrollingFrame") then
-		sfIdx += 1
-		if orderNames[sfIdx] then
-			EXT.pages[orderNames[sfIdx]] = item
+	for _, oldName in ipairs({"MeowExtHudGui", "MeowSpiderSenseGhosts"}) do
+		local oldObj = EXT.playerGui:FindFirstChild(oldName) or EXT.Workspace:FindFirstChild(oldName)
+		if oldObj then oldObj:Destroy() end
+	end
+
+	EXT.hubGui = EXT.playerGui:WaitForChild("MeowHubUI", 15)
+	if not EXT.hubGui then
+		warn("[MeowHub Addon] Сначала запусти основной скрипт MeowHub!")
+		return
+	end
+
+	EXT.mainWin = EXT.hubGui:FindFirstChildOfClass("Frame")
+	EXT.pagesFrame = nil
+	for _, ch in ipairs(EXT.mainWin:GetChildren()) do
+		if ch:IsA("Frame") and ch.ClipsDescendants == true then
+			EXT.pagesFrame = ch
+			break
 		end
 	end
-end
 
--- ============================================================================
--- 1. LIVE WATERMARK & TOAST NOTIFICATIONS
--- ============================================================================
-EXT.hudGui = Instance.new("ScreenGui", EXT.playerGui)
-EXT.hudGui.Name = "MeowExtHudGui"
-EXT.hudGui.ResetOnSpawn = false
-EXT.hudGui.IgnoreGuiInset = true
-
-EXT.activeModules = {}
-EXT.toastsOn = true
-
-EXT.toastBox = Instance.new("Frame", EXT.hudGui)
-EXT.toastBox.Size = UDim2.new(0, 290, 1, -30)
-EXT.toastBox.Position = UDim2.new(1, -306, 0, 15)
-EXT.toastBox.BackgroundTransparency = 1
-local tList = Instance.new("UIListLayout", EXT.toastBox)
-tList.Padding = UDim.new(0, 6)
-tList.VerticalAlignment = Enum.VerticalAlignment.Bottom
-
-function EXT.toast(title, sub, col)
-	if not EXT.toastsOn then return end
-	local accent = col or EXT.NEON.Pink
-	local slot = Instance.new("Frame", EXT.toastBox)
-	slot.Size = UDim2.new(1, 0, 0, 48)
-	slot.BackgroundTransparency = 1
-
-	local card = Instance.new("Frame", slot)
-	card.Size = UDim2.new(1, 0, 1, 0)
-	card.Position = UDim2.new(1, 40, 0, 0)
-	card.BackgroundColor3 = Color3.fromRGB(18, 16, 28)
-	card.BackgroundTransparency = 0.12
-	EXT.corner(card, 10)
-
-	local st = Instance.new("UIStroke", card)
-	st.Color = accent
-	st.Thickness = 1.3
-
-	local bar = Instance.new("Frame", card)
-	bar.Size = UDim2.new(0, 4, 0.68, 0)
-	bar.Position = UDim2.new(0, 8, 0.16, 0)
-	bar.BackgroundColor3 = accent
-	bar.BorderSizePixel = 0
-	EXT.corner(bar, 999)
-
-	local l1 = Instance.new("TextLabel", card)
-	l1.Size = UDim2.new(1, -24, 0, 18)
-	l1.Position = UDim2.new(0, 18, 0, 5)
-	l1.BackgroundTransparency = 1
-	l1.Text = title
-	l1.Font = Enum.Font.GothamBold
-	l1.TextSize = 11.5
-	l1.TextColor3 = accent
-	l1.TextXAlignment = Enum.TextXAlignment.Left
-
-	local l2 = Instance.new("TextLabel", card)
-	l2.Size = UDim2.new(1, -24, 0, 16)
-	l2.Position = UDim2.new(0, 18, 0, 24)
-	l2.BackgroundTransparency = 1
-	l2.Text = sub
-	l2.Font = Enum.Font.GothamMedium
-	l2.TextSize = 11
-	l2.TextColor3 = Color3.fromRGB(240, 238, 255)
-	l2.TextXAlignment = Enum.TextXAlignment.Left
-
-	EXT.TweenService:Create(card, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
-	task.delay(2.5, function()
-		if not card or not card.Parent then return end
-		local out = EXT.TweenService:Create(card, TweenInfo.new(0.25), {Position = UDim2.new(1, 40, 0, 0)})
-		out:Play()
-		out.Completed:Wait()
-		if slot then slot:Destroy() end
-	end)
-end
-
--- Конструкторы UI внутри EXT
-function EXT.header(page, text)
-	if not page then return end
-	local h = Instance.new("TextLabel", page)
-	h.Size = UDim2.new(1, 0, 0, 20)
-	h.BackgroundTransparency = 1
-	h.Text = "  " .. string.upper(text)
-	h.Font = Enum.Font.GothamBlack
-	h.TextSize = 11
-	h.TextColor3 = EXT.NEON.Pink
-	h.TextXAlignment = Enum.TextXAlignment.Left
-end
-
-function EXT.toggle(page, title, def, cb)
-	if not page then return end
-	local st = def or false
-	local card = Instance.new("Frame", page)
-	card.Size = UDim2.new(1, 0, 0, 46)
-	card.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
-	card.BackgroundTransparency = 0.35
-	EXT.corner(card, 12)
-
-	local lbl = Instance.new("TextLabel", card)
-	lbl.Size = UDim2.new(0.7, 0, 1, 0)
-	lbl.Position = UDim2.new(0, 14, 0, 0)
-	lbl.BackgroundTransparency = 1
-	lbl.Text = title
-	lbl.Font = Enum.Font.GothamSemibold
-	lbl.TextSize = 13
-	lbl.TextColor3 = Color3.fromRGB(246, 244, 255)
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-
-	local sw = Instance.new("TextButton", card)
-	sw.Size = UDim2.new(0, 44, 0, 24)
-	sw.Position = UDim2.new(1, -58, 0.5, -12)
-	sw.BackgroundColor3 = st and EXT.NEON.Purple or Color3.fromRGB(10, 10, 18)
-	sw.BackgroundTransparency = st and 0.1 or 0.35
-	sw.Text = ""
-	sw.AutoButtonColor = false
-	EXT.corner(sw, 12)
-
-	local kn = Instance.new("Frame", sw)
-	kn.Size = UDim2.new(0, 18, 0, 18)
-	kn.Position = st and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
-	kn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	EXT.corner(kn, 9)
-
-	sw.MouseButton1Click:Connect(function()
-		st = not st
-		EXT.activeModules[title] = st and true or nil
-		EXT.TweenService:Create(sw, TweenInfo.new(0.18), {
-			BackgroundColor3 = st and EXT.NEON.Purple or Color3.fromRGB(10, 10, 18),
-			BackgroundTransparency = st and 0.1 or 0.35
-		}):Play()
-		EXT.TweenService:Create(kn, TweenInfo.new(0.18), {
-			Position = st and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
-		}):Play()
-		EXT.toast("MeowHub", title .. (st and ": ON" or ": OFF"), st and EXT.NEON.Mint or EXT.NEON.Crimson)
-		pcall(cb, st)
-	end)
-end
-
-function EXT.slider(page, title, minV, maxV, defV, suf, cb)
-	if not page then return end
-	local card = Instance.new("Frame", page)
-	card.Size = UDim2.new(1, 0, 0, 62)
-	card.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
-	card.BackgroundTransparency = 0.35
-	EXT.corner(card, 12)
-
-	local lbl = Instance.new("TextLabel", card)
-	lbl.Size = UDim2.new(0.65, 0, 0, 24)
-	lbl.Position = UDim2.new(0, 14, 0, 8)
-	lbl.BackgroundTransparency = 1
-	lbl.Text = title
-	lbl.Font = Enum.Font.GothamSemibold
-	lbl.TextSize = 13
-	lbl.TextColor3 = Color3.fromRGB(246, 244, 255)
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-
-	local vLbl = Instance.new("TextLabel", card)
-	vLbl.Size = UDim2.new(0.3, 0, 0, 24)
-	vLbl.Position = UDim2.new(0.68, -14, 0, 8)
-	vLbl.BackgroundTransparency = 1
-	vLbl.Text = tostring(defV) .. suf
-	vLbl.Font = Enum.Font.GothamBold
-	vLbl.TextSize = 13
-	vLbl.TextColor3 = EXT.NEON.Pink
-	vLbl.TextXAlignment = Enum.TextXAlignment.Right
-
-	local tr = Instance.new("TextButton", card)
-	tr.Size = UDim2.new(1, -28, 0, 8)
-	tr.Position = UDim2.new(0, 14, 0, 40)
-	tr.BackgroundColor3 = Color3.fromRGB(10, 10, 18)
-	tr.BackgroundTransparency = 0.35
-	tr.Text = ""
-	tr.AutoButtonColor = false
-	EXT.corner(tr, 6)
-
-	local pct = (defV - minV) / (maxV - minV)
-	local fl = Instance.new("Frame", tr)
-	fl.Size = UDim2.new(pct, 0, 1, 0)
-	fl.BackgroundColor3 = EXT.NEON.Purple
-	fl.BorderSizePixel = 0
-	EXT.corner(fl, 6)
-
-	local kn = Instance.new("Frame", tr)
-	kn.Size = UDim2.new(0, 16, 0, 16)
-	kn.AnchorPoint = Vector2.new(0.5, 0.5)
-	kn.Position = UDim2.new(pct, 0, 0.5, 0)
-	kn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	EXT.corner(kn, 10)
-
-	local sliding = false
-	local function upd(ix)
-		local rel = math.clamp((ix - tr.AbsolutePosition.X) / math.max(tr.AbsoluteSize.X, 1), 0, 1)
-		local val = math.floor(minV + (maxV - minV) * rel + 0.5)
-		local sRel = (val - minV) / (maxV - minV)
-		fl.Size = UDim2.new(sRel, 0, 1, 0)
-		kn.Position = UDim2.new(sRel, 0, 0.5, 0)
-		vLbl.Text = tostring(val) .. suf
-		pcall(cb, val)
+	EXT.pages = {}
+	local orderNames = {"Main", "Player", "Visuals", "Random", "Misc", "Settings"}
+	local sfIdx = 0
+	for _, item in ipairs(EXT.pagesFrame:GetChildren()) do
+		if item:IsA("ScrollingFrame") then
+			sfIdx += 1
+			if orderNames[sfIdx] then
+				EXT.pages[orderNames[sfIdx]] = item
+			end
+		end
 	end
-	tr.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then sliding = true upd(i.Position.X) end end)
-	EXT.UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then sliding = false end end)
-	EXT.UserInputService.InputChanged:Connect(function(i) if sliding and i.UserInputType == Enum.UserInputType.MouseMovement then upd(i.Position.X) end end)
-end
 
--- Watermark (FPS + Ping + Active Modules)
-EXT.wm = Instance.new("Frame", EXT.hudGui)
-EXT.wm.Size = UDim2.new(0, 340, 0, 32)
-EXT.wm.Position = UDim2.new(0, 16, 0, 12)
-EXT.wm.BackgroundColor3 = Color3.fromRGB(16, 14, 26)
-EXT.wm.BackgroundTransparency = 0.18
-EXT.corner(EXT.wm, 9)
-local wmSt = Instance.new("UIStroke", EXT.wm)
-wmSt.Thickness = 1.4
-wmSt.Color = EXT.NEON.Pink
+	-- 1. LIVE WATERMARK & TOAST NOTIFICATIONS
+	EXT.hudGui = Instance.new("ScreenGui", EXT.playerGui)
+	EXT.hudGui.Name = "MeowExtHudGui"
+	EXT.hudGui.ResetOnSpawn = false
+	EXT.hudGui.IgnoreGuiInset = true
 
-EXT.wmLbl = Instance.new("TextLabel", EXT.wm)
-EXT.wmLbl.Size = UDim2.new(1, -20, 1, 0)
-EXT.wmLbl.Position = UDim2.new(0, 10, 0, 0)
-EXT.wmLbl.BackgroundTransparency = 1
-EXT.wmLbl.Font = Enum.Font.GothamBold
-EXT.wmLbl.TextSize = 11.5
-EXT.wmLbl.TextColor3 = Color3.fromRGB(248, 245, 255)
-EXT.wmLbl.TextXAlignment = Enum.TextXAlignment.Left
+	EXT.activeModules = {}
+	EXT.toastsOn = true
 
-EXT.fpsFrames, EXT.fpsTick = 0, os.clock()
-EXT.RunService.RenderStepped:Connect(function()
-EXT.fpsFrames += 1
-local now = os.clock()
-if now - EXT.fpsTick >= 0.5 then
-local fps = math.floor(EXT.fpsFrames / (now - EXT.fpsTick) + 0.5)
-EXT.fpsFrames = 0
-EXT.fpsTick = now
-if EXT.wm.Visible then
+	EXT.toastBox = Instance.new("Frame", EXT.hudGui)
+	EXT.toastBox.Size = UDim2.new(0, 290, 1, -30)
+	EXT.toastBox.Position = UDim2.new(1, -306, 0, 15)
+	EXT.toastBox.BackgroundTransparency = 1
+	local tList = Instance.new("UIListLayout", EXT.toastBox)
+	tList.Padding = UDim.new(0, 6)
+	tList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+
+	function EXT.toast(title, sub, col)
+		if not EXT.toastsOn then return end
+		local accent = col or EXT.NEON.Pink
+		local slot = Instance.new("Frame", EXT.toastBox)
+		slot.Size = UDim2.new(1, 0, 0, 48)
+		slot.BackgroundTransparency = 1
+
+		local card = Instance.new("Frame", slot)
+		card.Size = UDim2.new(1, 0, 1, 0)
+		card.Position = UDim2.new(1, 40, 0, 0)
+		card.BackgroundColor3 = Color3.fromRGB(18, 16, 28)
+		card.BackgroundTransparency = 0.12
+		EXT.corner(card, 10)
+
+		local st = Instance.new("UIStroke", card)
+		st.Color = accent
+		st.Thickness = 1.3
+
+		local bar = Instance.new("Frame", card)
+		bar.Size = UDim2.new(0, 4, 0.68, 0)
+		bar.Position = UDim2.new(0, 8, 0.16, 0)
+		bar.BackgroundColor3 = accent
+		bar.BorderSizePixel = 0
+		EXT.corner(bar, 999)
+
+		local l1 = Instance.new("TextLabel", card)
+		l1.Size = UDim2.new(1, -24, 0, 18)
+		l1.Position = UDim2.new(0, 18, 0, 5)
+		l1.BackgroundTransparency = 1
+		l1.Text = title
+		l1.Font = Enum.Font.GothamBold
+		l1.TextSize = 11.5
+		l1.TextColor3 = accent
+		l1.TextXAlignment = Enum.TextXAlignment.Left
+
+		local l2 = Instance.new("TextLabel", card)
+		l2.Size = UDim2.new(1, -24, 0, 16)
+		l2.Position = UDim2.new(0, 18, 0, 24)
+		l2.BackgroundTransparency = 1
+		l2.Text = sub
+		l2.Font = Enum.Font.GothamMedium
+		l2.TextSize = 11
+		l2.TextColor3 = Color3.fromRGB(240, 238, 255)
+		l2.TextXAlignment = Enum.TextXAlignment.Left
+
+		EXT.TweenService:Create(card, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
+		task.delay(2.5, function()
+			if not card or not card.Parent then return end
+			local out = EXT.TweenService:Create(card, TweenInfo.new(0.25), {Position = UDim2.new(1, 40, 0, 0)})
+			out:Play()
+			out.Completed:Wait()
+			if slot then slot:Destroy() end
+		end)
+	end
+
+	function EXT.header(page, text)
+		if not page then return end
+		local h = Instance.new("TextLabel", page)
+		h.Size = UDim2.new(1, 0, 0, 20)
+		h.BackgroundTransparency = 1
+		h.Text = "  " .. string.upper(text)
+		h.Font = Enum.Font.GothamBlack
+		h.TextSize = 11
+		h.TextColor3 = EXT.NEON.Pink
+		h.TextXAlignment = Enum.TextXAlignment.Left
+	end
+
+	function EXT.toggle(page, title, def, cb)
+		if not page then return end
+		local st = def or false
+		local card = Instance.new("Frame", page)
+		card.Size = UDim2.new(1, 0, 0, 46)
+		card.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
+		card.BackgroundTransparency = 0.35
+		EXT.corner(card, 12)
+
+		local lbl = Instance.new("TextLabel", card)
+		lbl.Size = UDim2.new(0.7, 0, 1, 0)
+		lbl.Position = UDim2.new(0, 14, 0, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = title
+		lbl.Font = Enum.Font.GothamSemibold
+		lbl.TextSize = 13
+		lbl.TextColor3 = Color3.fromRGB(246, 244, 255)
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+		local sw = Instance.new("TextButton", card)
+		sw.Size = UDim2.new(0, 44, 0, 24)
+		sw.Position = UDim2.new(1, -58, 0.5, -12)
+		sw.BackgroundColor3 = st and EXT.NEON.Purple or Color3.fromRGB(10, 10, 18)
+		sw.BackgroundTransparency = st and 0.1 or 0.35
+		sw.Text = ""
+		sw.AutoButtonColor = false
+		EXT.corner(sw, 12)
+
+		local kn = Instance.new("Frame", sw)
+		kn.Size = UDim2.new(0, 18, 0, 18)
+		kn.Position = st and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+		kn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		EXT.corner(kn, 9)
+
+		sw.MouseButton1Click:Connect(function()
+			st = not st
+			EXT.activeModules[title] = st and true or nil
+			EXT.TweenService:Create(sw, TweenInfo.new(0.18), {
+				BackgroundColor3 = st and EXT.NEON.Purple or Color3.fromRGB(10, 10, 18),
+				BackgroundTransparency = st and 0.1 or 0.35
+			}):Play()
+			EXT.TweenService:Create(kn, TweenInfo.new(0.18), {
+				Position = st and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+			}):Play()
+			EXT.toast("MeowHub", title .. (st and ": ON" or ": OFF"), st and EXT.NEON.Mint or EXT.NEON.Crimson)
+			pcall(cb, st)
+		end)
+	end
+
+	function EXT.slider(page, title, minV, maxV, defV, suf, cb)
+		if not page then return end
+		local card = Instance.new("Frame", page)
+		card.Size = UDim2.new(1, 0, 0, 62)
+		card.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
+		card.BackgroundTransparency = 0.35
+		EXT.corner(card, 12)
+
+		local lbl = Instance.new("TextLabel", card)
+		lbl.Size = UDim2.new(0.65, 0, 0, 24)
+		lbl.Position = UDim2.new(0, 14, 0, 8)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = title
+		lbl.Font = Enum.Font.GothamSemibold
+		lbl.TextSize = 13
+		lbl.TextColor3 = Color3.fromRGB(246, 244, 255)
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+		local vLbl = Instance.new("TextLabel", card)
+		vLbl.Size = UDim2.new(0.3, 0, 0, 24)
+		vLbl.Position = UDim2.new(0.68, -14, 0, 8)
+		vLbl.BackgroundTransparency = 1
+		vLbl.Text = tostring(defV) .. suf
+		vLbl.Font = Enum.Font.GothamBold
+		vLbl.TextSize = 13
+		vLbl.TextColor3 = EXT.NEON.Pink
+		vLbl.TextXAlignment = Enum.TextXAlignment.Right
+
+		local tr = Instance.new("TextButton", card)
+		tr.Size = UDim2.new(1, -28, 0, 8)
+		tr.Position = UDim2.new(0, 14, 0, 40)
+		tr.BackgroundColor3 = Color3.fromRGB(10, 10, 18)
+		tr.BackgroundTransparency = 0.35
+		tr.Text = ""
+		tr.AutoButtonColor = false
+		EXT.corner(tr, 6)
+
+		local pct = (defV - minV) / (maxV - minV)
+		local fl = Instance.new("Frame", tr)
+		fl.Size = UDim2.new(pct, 0, 1, 0)
+		fl.BackgroundColor3 = EXT.NEON.Purple
+		fl.BorderSizePixel = 0
+		EXT.corner(fl, 6)
+
+		local kn = Instance.new("Frame", tr)
+		kn.Size = UDim2.new(0, 16, 0, 16)
+		kn.AnchorPoint = Vector2.new(0.5, 0.5)
+		kn.Position = UDim2.new(pct, 0, 0.5, 0)
+		kn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		EXT.corner(kn, 10)
+
+		local sliding = false
+		local function upd(ix)
+			local rel = math.clamp((ix - tr.AbsolutePosition.X) / math.max(tr.AbsoluteSize.X, 1), 0, 1)
+			local val = math.floor(minV + (maxV - minV) * rel + 0.5)
+			local sRel = (val - minV) / (maxV - minV)
+			fl.Size = UDim2.new(sRel, 0, 1, 0)
+			kn.Position = UDim2.new(sRel, 0, 0.5, 0)
+			vLbl.Text = tostring(val) .. suf
+			pcall(cb, val)
+		end
+		tr.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then sliding = true upd(i.Position.X) end end)
+		EXT.UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then sliding = false end end)
+		EXT.UserInputService.InputChanged:Connect(function(i) if sliding and i.UserInputType == Enum.UserInputType.MouseMovement then upd(i.Position.X) end end)
+	end
+
+	-- Watermark
+	EXT.wm = Instance.new("Frame", EXT.hudGui)
+	EXT.wm.Size = UDim2.new(0, 340, 0, 32)
+	EXT.wm.Position = UDim2.new(0, 16, 0, 12)
+	EXT.wm.BackgroundColor3 = Color3.fromRGB(16, 14, 26)
+	EXT.wm.BackgroundTransparency = 0.18
+	EXT.corner(EXT.wm, 9)
+	local wmSt = Instance.new("UIStroke", EXT.wm)
+	wmSt.Thickness = 1.4
+	wmSt.Color = EXT.NEON.Pink
+
+	EXT.wmLbl = Instance.new("TextLabel", EXT.wm)
+	EXT.wmLbl.Size = UDim2.new(1, -20, 1, 0)
+	EXT.wmLbl.Position = UDim2.new(0, 10, 0, 0)
+	EXT.wmLbl.BackgroundTransparency = 1
+	EXT.wmLbl.Font = Enum.Font.GothamBold
+	EXT.wmLbl.TextSize = 11.5
+	EXT.wmLbl.TextColor3 = Color3.fromRGB(248, 245, 255)
+	EXT.wmLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+	EXT.fpsFrames, EXT.fpsTick = 0, os.clock()
+	EXT.RunService.RenderStepped:Connect(function()
+		EXT.fpsFrames += 1
+		local now = os.clock()
+		if now - EXT.fpsTick >= 0.5 then
+			local fps = math.floor(EXT.fpsFrames / (now - EXT.fpsTick) + 0.5)
+			EXT.fpsFrames = 0
+			EXT.fpsTick = now
+			if EXT.wm.Visible then
 local ping = math.floor(EXT.player:GetNetworkPing() * 1000)
 local list = {}
 for k, _ in pairs(EXT.activeModules) do table.insert(list, k) end
@@ -306,9 +301,7 @@ end
 end)
 EXT.toggle(EXT.pages.Settings, "Live Watermark (FPS & Ping)", true, function(s) EXT.wm.Visible = s end)
 EXT.toggle(EXT.pages.Settings, "Meow Toast Notifications", true, function(s) EXT.toastsOn = s end)
--- ============================================================================
--- 2. PLAYER LIST: TELEPORT & SPECTATE (Вкладка Player)
--- ============================================================================
+-- 2. PLAYER LIST: TP & VIEW
 EXT.header(EXT.pages.Player, "Server Players • Teleport & Spectate")
 EXT.spectatePlr = nil
 local pCard = Instance.new("Frame", EXT.pages.Player)
@@ -415,9 +408,7 @@ if hum then EXT.Camera.CameraSubject = hum end
 end
 task.defer(EXT.refreshPlayers)
 end)
--- ============================================================================
--- 3. NEON TRACERS / SNAPLINES (Вкладка Visuals)
--- ============================================================================
+-- 3. NEON TRACERS
 EXT.header(EXT.pages.Visuals, "Neon Tracers (Snaplines)")
 EXT.tracersOn = false
 EXT.tracerDist = 1500
@@ -467,9 +458,7 @@ end
 end
 end
 end)
--- ============================================================================
--- 4. RANDOM PAGE: ПАУЧЬЕ ЧУТЬЁ (PREDICT / AFTERIMAGE) + COMBAT FX
--- ============================================================================
+-- 4. SPIDER-SENSE & COMBAT FX
 EXT.header(EXT.pages.Random, "Spider-Sense • PvP Ghost Silhouettes")
 EXT.senseOn = false
 EXT.senseMode = "Predict"
@@ -597,7 +586,6 @@ end
 end
 end
 end)
--- Combat Effects
 EXT.header(EXT.pages.Random, "Combat Effects & Damage Counter")
 EXT.hmOn, EXT.sndOn, EXT.dmgOn, EXT.dissolveOn = false, false, false, false
 EXT.hitSnd = Instance.new("Sound", EXT.SoundService)
@@ -678,9 +666,7 @@ EXT.toggle(EXT.pages.Random, "Neon Hitmarker", false, function(s) EXT.hmOn = s e
 EXT.toggle(EXT.pages.Random, "Hit Sound Effect", false, function(s) EXT.sndOn = s end)
 EXT.toggle(EXT.pages.Random, "Floating Damage Counter", false, function(s) EXT.dmgOn = s end)
 EXT.toggle(EXT.pages.Random, "Enemy Kill Neon Dissolve", false, function(s) EXT.dissolveOn = s end)
--- ============================================================================
--- 5. MISC PAGE: FREE CAMERA (RMB + WASD) & BINOCULAR ZOOM KEY (Z)
--- ============================================================================
+-- 5. MISC: FREECAM & BINOCULAR ZOOM (Z)
 EXT.header(EXT.pages.Misc, "Free Camera & Binocular Zoom")
 EXT.fcOn, EXT.fcSpd, EXT.fcPos, EXT.fcRot, EXT.fcConn, EXT.fcMouse, EXT.savedAnch = false, 65, Vector3.zero, Vector2.zero, nil, nil, false
 function EXT.stopFC()
@@ -743,3 +729,4 @@ EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.25), {FieldOfView = 70}):Pla
 end
 end)
 EXT.toast("MeowHub Addon", "Все модули успешно загружены!", EXT.NEON.Mint)
+end
