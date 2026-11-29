@@ -1,0 +1,745 @@
+-- ============================================================================
+-- MEOW HUB • ADDON MODULE (WATERMARK, TOASTS, PLAYER LIST, TRACERS, SPIDER-SENSE, FX, FREECAM)
+-- Использует единую таблицу EXT = {} -> всего 1 local переменная, лимит Luau невозможен!
+-- ============================================================================
+local EXT = {}
+
+EXT.Players = game:GetService("Players")
+EXT.TweenService = game:GetService("TweenService")
+EXT.UserInputService = game:GetService("UserInputService")
+EXT.RunService = game:GetService("RunService")
+EXT.SoundService = game:GetService("SoundService")
+EXT.Workspace = game:GetService("Workspace")
+EXT.Camera = EXT.Workspace.CurrentCamera
+
+EXT.player = EXT.Players.LocalPlayer
+EXT.playerGui = EXT.player:WaitForChild("PlayerGui")
+
+EXT.NEON = {
+	Pink = Color3.fromRGB(255, 110, 200),
+	Purple = Color3.fromRGB(165, 95, 255),
+	SoftBlue = Color3.fromRGB(95, 180, 255),
+	Mint = Color3.fromRGB(80, 245, 175),
+	Crimson = Color3.fromRGB(255, 65, 85)
+}
+
+function EXT.corner(parent, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 12)
+	c.Parent = parent
+	return c
+end
+
+-- Очистка старого аддона при перезапуске
+for _, oldName in ipairs({"MeowExtHudGui", "MeowSpiderSenseGhosts"}) do
+	local oldObj = EXT.playerGui:FindFirstChild(oldName) or EXT.Workspace:FindFirstChild(oldName)
+	if oldObj then oldObj:Destroy() end
+end
+
+-- Ждём появления основного окна MeowHubUI
+EXT.hubGui = EXT.playerGui:WaitForChild("MeowHubUI", 10)
+if not EXT.hubGui then
+	warn("[MeowHub Addon] Сначала запусти основной скрипт MeowHub!")
+	return
+end
+
+EXT.mainWin = EXT.hubGui:FindFirstChildOfClass("Frame")
+EXT.pagesFrame = nil
+for _, ch in ipairs(EXT.mainWin:GetChildren()) do
+	if ch:IsA("Frame") and ch.ClipsDescendants == true then
+		EXT.pagesFrame = ch
+		break
+	end
+end
+
+EXT.pages = {}
+local orderNames = {"Main", "Player", "Visuals", "Random", "Misc", "Settings"}
+local sfIdx = 0
+for _, item in ipairs(EXT.pagesFrame:GetChildren()) do
+	if item:IsA("ScrollingFrame") then
+		sfIdx += 1
+		if orderNames[sfIdx] then
+			EXT.pages[orderNames[sfIdx]] = item
+		end
+	end
+end
+
+-- ============================================================================
+-- 1. LIVE WATERMARK & TOAST NOTIFICATIONS
+-- ============================================================================
+EXT.hudGui = Instance.new("ScreenGui", EXT.playerGui)
+EXT.hudGui.Name = "MeowExtHudGui"
+EXT.hudGui.ResetOnSpawn = false
+EXT.hudGui.IgnoreGuiInset = true
+
+EXT.activeModules = {}
+EXT.toastsOn = true
+
+EXT.toastBox = Instance.new("Frame", EXT.hudGui)
+EXT.toastBox.Size = UDim2.new(0, 290, 1, -30)
+EXT.toastBox.Position = UDim2.new(1, -306, 0, 15)
+EXT.toastBox.BackgroundTransparency = 1
+local tList = Instance.new("UIListLayout", EXT.toastBox)
+tList.Padding = UDim.new(0, 6)
+tList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+
+function EXT.toast(title, sub, col)
+	if not EXT.toastsOn then return end
+	local accent = col or EXT.NEON.Pink
+	local slot = Instance.new("Frame", EXT.toastBox)
+	slot.Size = UDim2.new(1, 0, 0, 48)
+	slot.BackgroundTransparency = 1
+
+	local card = Instance.new("Frame", slot)
+	card.Size = UDim2.new(1, 0, 1, 0)
+	card.Position = UDim2.new(1, 40, 0, 0)
+	card.BackgroundColor3 = Color3.fromRGB(18, 16, 28)
+	card.BackgroundTransparency = 0.12
+	EXT.corner(card, 10)
+
+	local st = Instance.new("UIStroke", card)
+	st.Color = accent
+	st.Thickness = 1.3
+
+	local bar = Instance.new("Frame", card)
+	bar.Size = UDim2.new(0, 4, 0.68, 0)
+	bar.Position = UDim2.new(0, 8, 0.16, 0)
+	bar.BackgroundColor3 = accent
+	bar.BorderSizePixel = 0
+	EXT.corner(bar, 999)
+
+	local l1 = Instance.new("TextLabel", card)
+	l1.Size = UDim2.new(1, -24, 0, 18)
+	l1.Position = UDim2.new(0, 18, 0, 5)
+	l1.BackgroundTransparency = 1
+	l1.Text = title
+	l1.Font = Enum.Font.GothamBold
+	l1.TextSize = 11.5
+	l1.TextColor3 = accent
+	l1.TextXAlignment = Enum.TextXAlignment.Left
+
+	local l2 = Instance.new("TextLabel", card)
+	l2.Size = UDim2.new(1, -24, 0, 16)
+	l2.Position = UDim2.new(0, 18, 0, 24)
+	l2.BackgroundTransparency = 1
+	l2.Text = sub
+	l2.Font = Enum.Font.GothamMedium
+	l2.TextSize = 11
+	l2.TextColor3 = Color3.fromRGB(240, 238, 255)
+	l2.TextXAlignment = Enum.TextXAlignment.Left
+
+	EXT.TweenService:Create(card, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
+	task.delay(2.5, function()
+		if not card or not card.Parent then return end
+		local out = EXT.TweenService:Create(card, TweenInfo.new(0.25), {Position = UDim2.new(1, 40, 0, 0)})
+		out:Play()
+		out.Completed:Wait()
+		if slot then slot:Destroy() end
+	end)
+end
+
+-- Конструкторы UI внутри EXT
+function EXT.header(page, text)
+	if not page then return end
+	local h = Instance.new("TextLabel", page)
+	h.Size = UDim2.new(1, 0, 0, 20)
+	h.BackgroundTransparency = 1
+	h.Text = "  " .. string.upper(text)
+	h.Font = Enum.Font.GothamBlack
+	h.TextSize = 11
+	h.TextColor3 = EXT.NEON.Pink
+	h.TextXAlignment = Enum.TextXAlignment.Left
+end
+
+function EXT.toggle(page, title, def, cb)
+	if not page then return end
+	local st = def or false
+	local card = Instance.new("Frame", page)
+	card.Size = UDim2.new(1, 0, 0, 46)
+	card.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
+	card.BackgroundTransparency = 0.35
+	EXT.corner(card, 12)
+
+	local lbl = Instance.new("TextLabel", card)
+	lbl.Size = UDim2.new(0.7, 0, 1, 0)
+	lbl.Position = UDim2.new(0, 14, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = title
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 13
+	lbl.TextColor3 = Color3.fromRGB(246, 244, 255)
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+	local sw = Instance.new("TextButton", card)
+	sw.Size = UDim2.new(0, 44, 0, 24)
+	sw.Position = UDim2.new(1, -58, 0.5, -12)
+	sw.BackgroundColor3 = st and EXT.NEON.Purple or Color3.fromRGB(10, 10, 18)
+	sw.BackgroundTransparency = st and 0.1 or 0.35
+	sw.Text = ""
+	sw.AutoButtonColor = false
+	EXT.corner(sw, 12)
+
+	local kn = Instance.new("Frame", sw)
+	kn.Size = UDim2.new(0, 18, 0, 18)
+	kn.Position = st and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+	kn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	EXT.corner(kn, 9)
+
+	sw.MouseButton1Click:Connect(function()
+		st = not st
+		EXT.activeModules[title] = st and true or nil
+		EXT.TweenService:Create(sw, TweenInfo.new(0.18), {
+			BackgroundColor3 = st and EXT.NEON.Purple or Color3.fromRGB(10, 10, 18),
+			BackgroundTransparency = st and 0.1 or 0.35
+		}):Play()
+		EXT.TweenService:Create(kn, TweenInfo.new(0.18), {
+			Position = st and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+		}):Play()
+		EXT.toast("MeowHub", title .. (st and ": ON" or ": OFF"), st and EXT.NEON.Mint or EXT.NEON.Crimson)
+		pcall(cb, st)
+	end)
+end
+
+function EXT.slider(page, title, minV, maxV, defV, suf, cb)
+	if not page then return end
+	local card = Instance.new("Frame", page)
+	card.Size = UDim2.new(1, 0, 0, 62)
+	card.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
+	card.BackgroundTransparency = 0.35
+	EXT.corner(card, 12)
+
+	local lbl = Instance.new("TextLabel", card)
+	lbl.Size = UDim2.new(0.65, 0, 0, 24)
+	lbl.Position = UDim2.new(0, 14, 0, 8)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = title
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 13
+	lbl.TextColor3 = Color3.fromRGB(246, 244, 255)
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+	local vLbl = Instance.new("TextLabel", card)
+	vLbl.Size = UDim2.new(0.3, 0, 0, 24)
+	vLbl.Position = UDim2.new(0.68, -14, 0, 8)
+	vLbl.BackgroundTransparency = 1
+	vLbl.Text = tostring(defV) .. suf
+	vLbl.Font = Enum.Font.GothamBold
+	vLbl.TextSize = 13
+	vLbl.TextColor3 = EXT.NEON.Pink
+	vLbl.TextXAlignment = Enum.TextXAlignment.Right
+
+	local tr = Instance.new("TextButton", card)
+	tr.Size = UDim2.new(1, -28, 0, 8)
+	tr.Position = UDim2.new(0, 14, 0, 40)
+	tr.BackgroundColor3 = Color3.fromRGB(10, 10, 18)
+	tr.BackgroundTransparency = 0.35
+	tr.Text = ""
+	tr.AutoButtonColor = false
+	EXT.corner(tr, 6)
+
+	local pct = (defV - minV) / (maxV - minV)
+	local fl = Instance.new("Frame", tr)
+	fl.Size = UDim2.new(pct, 0, 1, 0)
+	fl.BackgroundColor3 = EXT.NEON.Purple
+	fl.BorderSizePixel = 0
+	EXT.corner(fl, 6)
+
+	local kn = Instance.new("Frame", tr)
+	kn.Size = UDim2.new(0, 16, 0, 16)
+	kn.AnchorPoint = Vector2.new(0.5, 0.5)
+	kn.Position = UDim2.new(pct, 0, 0.5, 0)
+	kn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	EXT.corner(kn, 10)
+
+	local sliding = false
+	local function upd(ix)
+		local rel = math.clamp((ix - tr.AbsolutePosition.X) / math.max(tr.AbsoluteSize.X, 1), 0, 1)
+		local val = math.floor(minV + (maxV - minV) * rel + 0.5)
+		local sRel = (val - minV) / (maxV - minV)
+		fl.Size = UDim2.new(sRel, 0, 1, 0)
+		kn.Position = UDim2.new(sRel, 0, 0.5, 0)
+		vLbl.Text = tostring(val) .. suf
+		pcall(cb, val)
+	end
+	tr.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then sliding = true upd(i.Position.X) end end)
+	EXT.UserInputService.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then sliding = false end end)
+	EXT.UserInputService.InputChanged:Connect(function(i) if sliding and i.UserInputType == Enum.UserInputType.MouseMovement then upd(i.Position.X) end end)
+end
+
+-- Watermark (FPS + Ping + Active Modules)
+EXT.wm = Instance.new("Frame", EXT.hudGui)
+EXT.wm.Size = UDim2.new(0, 340, 0, 32)
+EXT.wm.Position = UDim2.new(0, 16, 0, 12)
+EXT.wm.BackgroundColor3 = Color3.fromRGB(16, 14, 26)
+EXT.wm.BackgroundTransparency = 0.18
+EXT.corner(EXT.wm, 9)
+local wmSt = Instance.new("UIStroke", EXT.wm)
+wmSt.Thickness = 1.4
+wmSt.Color = EXT.NEON.Pink
+
+EXT.wmLbl = Instance.new("TextLabel", EXT.wm)
+EXT.wmLbl.Size = UDim2.new(1, -20, 1, 0)
+EXT.wmLbl.Position = UDim2.new(0, 10, 0, 0)
+EXT.wmLbl.BackgroundTransparency = 1
+EXT.wmLbl.Font = Enum.Font.GothamBold
+EXT.wmLbl.TextSize = 11.5
+EXT.wmLbl.TextColor3 = Color3.fromRGB(248, 245, 255)
+EXT.wmLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+EXT.fpsFrames, EXT.fpsTick = 0, os.clock()
+EXT.RunService.RenderStepped:Connect(function()
+EXT.fpsFrames += 1
+local now = os.clock()
+if now - EXT.fpsTick >= 0.5 then
+local fps = math.floor(EXT.fpsFrames / (now - EXT.fpsTick) + 0.5)
+EXT.fpsFrames = 0
+EXT.fpsTick = now
+if EXT.wm.Visible then
+local ping = math.floor(EXT.player:GetNetworkPing() * 1000)
+local list = {}
+for k, _ in pairs(EXT.activeModules) do table.insert(list, k) end
+local extra = (#list > 0) and (" | " .. table.concat(list, ", ")) or ""
+EXT.wmLbl.Text = string.format("MeowHub • %d FPS • %d ms%s", fps, ping, extra)
+EXT.wm.Size = UDim2.new(0, math.clamp(#EXT.wmLbl.Text * 6.8 + 24, 220, 680), 0, 32)
+end
+end
+end)
+EXT.toggle(EXT.pages.Settings, "Live Watermark (FPS & Ping)", true, function(s) EXT.wm.Visible = s end)
+EXT.toggle(EXT.pages.Settings, "Meow Toast Notifications", true, function(s) EXT.toastsOn = s end)
+-- ============================================================================
+-- 2. PLAYER LIST: TELEPORT & SPECTATE (Вкладка Player)
+-- ============================================================================
+EXT.header(EXT.pages.Player, "Server Players • Teleport & Spectate")
+EXT.spectatePlr = nil
+local pCard = Instance.new("Frame", EXT.pages.Player)
+pCard.Size = UDim2.new(1, 0, 0, 185)
+pCard.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
+pCard.BackgroundTransparency = 0.35
+EXT.corner(pCard, 12)
+local pHdr = Instance.new("TextLabel", pCard)
+pHdr.Size = UDim2.new(0.6, 0, 0, 24)
+pHdr.Position = UDim2.new(0, 14, 0, 6)
+pHdr.BackgroundTransparency = 1
+pHdr.Text = "Online Players (TP / View)"
+pHdr.Font = Enum.Font.GothamSemibold
+pHdr.TextSize = 12.5
+pHdr.TextColor3 = Color3.fromRGB(246, 244, 255)
+pHdr.TextXAlignment = Enum.TextXAlignment.Left
+local stopViewBtn = Instance.new("TextButton", pCard)
+stopViewBtn.Size = UDim2.new(0, 92, 0, 22)
+stopViewBtn.Position = UDim2.new(1, -104, 0, 7)
+stopViewBtn.BackgroundColor3 = EXT.NEON.Crimson
+stopViewBtn.Text = "Stop View"
+stopViewBtn.Font = Enum.Font.GothamBold
+stopViewBtn.TextSize = 11
+stopViewBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+EXT.corner(stopViewBtn, 7)
+stopViewBtn.MouseButton1Click:Connect(function()
+EXT.spectatePlr = nil
+local hum = EXT.player.Character and EXT.player.Character:FindFirstChildOfClass("Humanoid")
+if hum then EXT.Camera.CameraSubject = hum end
+EXT.toast("Spectate", "Returned to your character", EXT.NEON.SoftBlue)
+end)
+EXT.plrScroll = Instance.new("ScrollingFrame", pCard)
+EXT.plrScroll.Size = UDim2.new(1, -24, 1, -38)
+EXT.plrScroll.Position = UDim2.new(0, 12, 0, 32)
+EXT.plrScroll.BackgroundTransparency = 1
+EXT.plrScroll.BorderSizePixel = 0
+EXT.plrScroll.ScrollBarThickness = 2
+local pLayout = Instance.new("UIListLayout", EXT.plrScroll)
+pLayout.Padding = UDim.new(0, 5)
+pLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+EXT.plrScroll.CanvasSize = UDim2.new(0, 0, 0, pLayout.AbsoluteContentSize.Y + 6)
+end)
+function EXT.refreshPlayers()
+for _, ch in ipairs(EXT.plrScroll:GetChildren()) do if ch:IsA("Frame") then ch:Destroy() end end
+for _, plr in ipairs(EXT.Players:GetPlayers()) do
+if plr ~= EXT.player then
+local row = Instance.new("Frame", EXT.plrScroll)
+row.Size = UDim2.new(1, -4, 0, 30)
+row.BackgroundColor3 = Color3.fromRGB(14, 13, 24)
+row.BackgroundTransparency = 0.35
+EXT.corner(row, 8)
+local nLbl = Instance.new("TextLabel", row)
+nLbl.Size = UDim2.new(1, -116, 1, 0)
+nLbl.Position = UDim2.new(0, 10, 0, 0)
+nLbl.BackgroundTransparency = 1
+nLbl.Text = plr.DisplayName
+nLbl.Font = Enum.Font.GothamSemibold
+nLbl.TextSize = 11.5
+nLbl.TextColor3 = Color3.fromRGB(245, 242, 255)
+nLbl.TextXAlignment = Enum.TextXAlignment.Left
+local tpB = Instance.new("TextButton", row)
+tpB.Size = UDim2.new(0, 44, 0, 22)
+tpB.Position = UDim2.new(1, -96, 0.5, -11)
+tpB.BackgroundColor3 = EXT.NEON.Purple
+tpB.Text = "TP"
+tpB.Font = Enum.Font.GothamBold
+tpB.TextSize = 11
+tpB.TextColor3 = Color3.fromRGB(255, 255, 255)
+EXT.corner(tpB, 6)
+tpB.MouseButton1Click:Connect(function()
+local tRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+if EXT.player.Character and tRoot then
+EXT.player.Character:PivotTo(tRoot.CFrame * CFrame.new(0, 0, 3))
+EXT.toast("Teleport", "TP -> " .. plr.DisplayName, EXT.NEON.Purple)
+end
+end)
+local vwB = Instance.new("TextButton", row)
+vwB.Size = UDim2.new(0, 44, 0, 22)
+vwB.Position = UDim2.new(1, -48, 0.5, -11)
+vwB.BackgroundColor3 = EXT.NEON.Pink
+vwB.Text = "View"
+vwB.Font = Enum.Font.GothamBold
+vwB.TextSize = 11
+vwB.TextColor3 = Color3.fromRGB(255, 255, 255)
+EXT.corner(vwB, 6)
+vwB.MouseButton1Click:Connect(function()
+local tHum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+if tHum then
+EXT.spectatePlr = plr
+EXT.Camera.CameraSubject = tHum
+EXT.toast("Spectate", "Viewing " .. plr.DisplayName, EXT.NEON.Pink)
+end
+end)
+end
+end
+end
+EXT.refreshPlayers()
+EXT.Players.PlayerAdded:Connect(EXT.refreshPlayers)
+EXT.Players.PlayerRemoving:Connect(function(plr)
+if EXT.spectatePlr == plr then
+EXT.spectatePlr = nil
+local hum = EXT.player.Character and EXT.player.Character:FindFirstChildOfClass("Humanoid")
+if hum then EXT.Camera.CameraSubject = hum end
+end
+task.defer(EXT.refreshPlayers)
+end)
+-- ============================================================================
+-- 3. NEON TRACERS / SNAPLINES (Вкладка Visuals)
+-- ============================================================================
+EXT.header(EXT.pages.Visuals, "Neon Tracers (Snaplines)")
+EXT.tracersOn = false
+EXT.tracerDist = 1500
+EXT.tracerLines = {}
+EXT.toggle(EXT.pages.Visuals, "Enable Player Tracers", false, function(s)
+EXT.tracersOn = s
+if not s then for _, ln in pairs(EXT.tracerLines) do ln.Visible = false end end
+end)
+EXT.slider(EXT.pages.Visuals, "Tracers Max Distance", 100, 5000, 1500, "m", function(v) EXT.tracerDist = v end)
+EXT.RunService.RenderStepped:Connect(function()
+if not EXT.tracersOn then return end
+local vp = EXT.Camera.ViewportSize
+local orig = Vector2.new(vp.X * 0.5, vp.Y - 12)
+local myRoot = EXT.player.Character and EXT.player.Character:FindFirstChild("HumanoidRootPart")
+for plr, ln in pairs(EXT.tracerLines) do
+if not plr.Parent then ln:Destroy() EXT.tracerLines[plr] = nil end
+end
+for _, plr in ipairs(EXT.Players:GetPlayers()) do
+if plr ~= EXT.player then
+local ln = EXT.tracerLines[plr]
+if not ln then
+ln = Instance.new("Frame", EXT.hudGui)
+ln.AnchorPoint = Vector2.new(0.5, 0.5)
+ln.BackgroundColor3 = EXT.NEON.Pink
+ln.BackgroundTransparency = 0.25
+ln.BorderSizePixel = 0
+EXT.tracerLines[plr] = ln
+end
+local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+if root and hum and hum.Health > 0 then
+local dM = myRoot and ((myRoot.Position - root.Position).Magnitude / 3.57) or 0
+local sp, onScr = EXT.Camera:WorldToViewportPoint(root.Position)
+if onScr and dM <= EXT.tracerDist then
+local t2D = Vector2.new(sp.X, sp.Y)
+local diff = t2D - orig
+ln.Visible = true
+ln.Size = UDim2.new(0, diff.Magnitude, 0, 1.5)
+ln.Position = UDim2.new(0, (orig.X + t2D.X) * 0.5, 0, (orig.Y + t2D.Y) * 0.5)
+ln.Rotation = math.deg(math.atan2(diff.Y, diff.X))
+else
+ln.Visible = false
+end
+else
+ln.Visible = false
+end
+end
+end
+end)
+-- ============================================================================
+-- 4. RANDOM PAGE: ПАУЧЬЕ ЧУТЬЁ (PREDICT / AFTERIMAGE) + COMBAT FX
+-- ============================================================================
+EXT.header(EXT.pages.Random, "Spider-Sense • PvP Ghost Silhouettes")
+EXT.senseOn = false
+EXT.senseMode = "Predict"
+EXT.senseRadius = 450
+EXT.ghostFolder = Instance.new("Folder", EXT.Workspace)
+EXT.ghostFolder.Name = "MeowSpiderSenseGhosts"
+function EXT.spawnGhost(char, targetCF, colMain, colOut, life)
+if not char or not targetCF then return end
+local root = char:FindFirstChild("HumanoidRootPart")
+if not root then return end
+local mdl = Instance.new("Model")
+local offset = root.CFrame:ToObjectSpace(targetCF)
+for _, p in ipairs(char:GetChildren()) do
+if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency < 0.95 then
+local cl = Instance.new("Part", mdl)
+cl.Size = p.Size
+cl.CFrame = p.CFrame * offset
+cl.Anchored = true
+cl.CanCollide = false
+cl.CanQuery = false
+cl.Material = Enum.Material.Neon
+cl.Color = colMain
+cl.Transparency = 0.58
+end
+end
+if #mdl:GetChildren() == 0 then mdl:Destroy() return end
+local hl = Instance.new("Highlight", mdl)
+hl.Adornee = mdl
+hl.FillColor = colMain
+hl.OutlineColor = colOut
+hl.FillTransparency = 0.55
+hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+mdl.Parent = EXT.ghostFolder
+task.spawn(function()
+EXT.TweenService:Create(hl, TweenInfo.new(life), {FillTransparency = 1, OutlineTransparency = 1}):Play()
+for _, cp in ipairs(mdl:GetChildren()) do
+if cp:IsA("BasePart") then EXT.TweenService:Create(cp, TweenInfo.new(life), {Transparency = 1}):Play() end
+end
+task.wait(life + 0.05)
+if mdl then mdl:Destroy() end
+end)
+end
+EXT.toggle(EXT.pages.Random, "Spider-Sense Silhouettes", false, function(s)
+EXT.senseOn = s
+if not s then EXT.ghostFolder:ClearAllChildren() end
+end)
+local sCard = Instance.new("Frame", EXT.pages.Random)
+sCard.Size = UDim2.new(1, 0, 0, 74)
+sCard.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
+sCard.BackgroundTransparency = 0.35
+EXT.corner(sCard, 12)
+local sTit = Instance.new("TextLabel", sCard)
+sTit.Size = UDim2.new(1, -28, 0, 22)
+sTit.Position = UDim2.new(0, 14, 0, 8)
+sTit.BackgroundTransparency = 1
+sTit.Text = "Spider-Sense Mode"
+sTit.Font = Enum.Font.GothamSemibold
+sTit.TextSize = 13
+sTit.TextColor3 = Color3.fromRGB(246, 244, 255)
+sTit.TextXAlignment = Enum.TextXAlignment.Left
+local sRow = Instance.new("Frame", sCard)
+sRow.Size = UDim2.new(1, -28, 0, 30)
+sRow.Position = UDim2.new(0, 14, 0, 36)
+sRow.BackgroundTransparency = 1
+local predBtn = Instance.new("TextButton", sRow)
+predBtn.Size = UDim2.new(0.48, 0, 1, 0)
+predBtn.BackgroundColor3 = EXT.NEON.Pink
+predBtn.Text = "Predict (Куда бежит)"
+predBtn.Font = Enum.Font.GothamBold
+predBtn.TextSize = 11.5
+predBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+EXT.corner(predBtn, 8)
+local aftBtn = Instance.new("TextButton", sRow)
+aftBtn.Size = UDim2.new(0.48, 0, 1, 0)
+aftBtn.Position = UDim2.new(0.52, 0, 0, 0)
+aftBtn.BackgroundColor3 = Color3.fromRGB(14, 13, 24)
+aftBtn.BackgroundTransparency = 0.35
+aftBtn.Text = "Afterimage (Где был ДО)"
+aftBtn.Font = Enum.Font.GothamBold
+aftBtn.TextSize = 11.5
+aftBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+EXT.corner(aftBtn, 8)
+predBtn.MouseButton1Click:Connect(function()
+EXT.senseMode = "Predict"
+predBtn.BackgroundColor3 = EXT.NEON.Pink
+predBtn.BackgroundTransparency = 0.1
+aftBtn.BackgroundColor3 = Color3.fromRGB(14, 13, 24)
+aftBtn.BackgroundTransparency = 0.35
+EXT.toast("Spider-Sense", "Mode: Predict (Вперёд)", EXT.NEON.Pink)
+end)
+aftBtn.MouseButton1Click:Connect(function()
+EXT.senseMode = "Afterimage"
+aftBtn.BackgroundColor3 = EXT.NEON.Purple
+aftBtn.BackgroundTransparency = 0.1
+predBtn.BackgroundColor3 = Color3.fromRGB(14, 13, 24)
+predBtn.BackgroundTransparency = 0.35
+EXT.toast("Spider-Sense", "Mode: Afterimage (След ДО)", EXT.NEON.Purple)
+end)
+EXT.slider(EXT.pages.Random, "Spider-Sense Radius", 50, 1500, 450, "m", function(v) EXT.senseRadius = v end)
+task.spawn(function()
+while EXT.hudGui.Parent do
+task.wait(0.65)
+if EXT.senseOn then
+local myRoot = EXT.player.Character and EXT.player.Character:FindFirstChild("HumanoidRootPart")
+for _, plr in ipairs(EXT.Players:GetPlayers()) do
+if plr ~= EXT.player and plr.Character then
+local root = plr.Character:FindFirstChild("HumanoidRootPart")
+local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+if root and hum and hum.Health > 0 then
+local dM = myRoot and ((myRoot.Position - root.Position).Magnitude / 3.57) or 0
+if dM <= EXT.senseRadius then
+local vel = root.AssemblyLinearVelocity
+if EXT.senseMode == "Predict" then
+if Vector3.new(vel.X, 0, vel.Z).Magnitude > 3 then
+local pCF = CFrame.new(root.Position + vel * 0.48) * (root.CFrame - root.CFrame.Position)
+EXT.spawnGhost(plr.Character, pCF, EXT.NEON.Pink, EXT.NEON.SoftBlue, 0.75)
+end
+else
+EXT.spawnGhost(plr.Character, root.CFrame, EXT.NEON.Purple, EXT.NEON.Pink, 1.15)
+end
+end
+end
+end
+end
+end
+end
+end)
+-- Combat Effects
+EXT.header(EXT.pages.Random, "Combat Effects & Damage Counter")
+EXT.hmOn, EXT.sndOn, EXT.dmgOn, EXT.dissolveOn = false, false, false, false
+EXT.hitSnd = Instance.new("Sound", EXT.SoundService)
+EXT.hitSnd.SoundId = "rbxassetid://4817809188"
+EXT.hitSnd.Volume = 0.7
+EXT.hmBox = Instance.new("Frame", EXT.hudGui)
+EXT.hmBox.Size = UDim2.new(0, 26, 0, 26)
+EXT.hmBox.Position = UDim2.new(0.5, 0, 0.5, 0)
+EXT.hmBox.AnchorPoint = Vector2.new(0.5, 0.5)
+EXT.hmBox.BackgroundTransparency = 1
+EXT.hmBox.Visible = false
+EXT.hmLines = {}
+for i, r in ipairs({45, -45}) do
+local b = Instance.new("Frame", EXT.hmBox)
+b.Size = UDim2.new(0, 2, 0, 20)
+b.Position = UDim2.new(0.5, 0, 0.5, 0)
+b.AnchorPoint = Vector2.new(0.5, 0.5)
+b.Rotation = r
+b.BackgroundColor3 = EXT.NEON.Pink
+b.BorderSizePixel = 0
+EXT.hmLines[i] = b
+end
+function EXT.hookModel(m)
+if not m or not m:IsA("Model") or m == EXT.player.Character or m:GetAttribute("MH_Hooked") then return end
+local hum = m:FindFirstChildOfClass("Humanoid")
+if not hum then return end
+m:SetAttribute("MH_Hooked", true)
+local prev = hum.Health
+hum.HealthChanged:Connect(function(hp)
+local diff = prev - hp
+prev = hp
+if diff <= 0.5 then return end
+local myRoot = EXT.player.Character and EXT.player.Character:FindFirstChild("HumanoidRootPart")
+local tRoot = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+if myRoot and tRoot and (myRoot.Position - tRoot.Position).Magnitude <= 180 then
+local killed = (hp <= 0)
+if EXT.sndOn then EXT.SoundService:PlayLocalSound(EXT.hitSnd) end
+if EXT.hmOn then
+EXT.hmBox.Visible = true
+for _, b in ipairs(EXT.hmLines) do
+b.BackgroundColor3 = killed and EXT.NEON.Crimson or EXT.NEON.Pink
+b.BackgroundTransparency = 0
+EXT.TweenService:Create(b, TweenInfo.new(0.22), {BackgroundTransparency = 1}):Play()
+end
+end
+if EXT.dmgOn then
+local sp, onScr = EXT.Camera:WorldToViewportPoint(tRoot.Position + Vector3.new(0, 2.5, 0))
+if onScr then
+local dLbl = Instance.new("TextLabel", EXT.hudGui)
+dLbl.Size = UDim2.new(0, 110, 0, 26)
+dLbl.Position = UDim2.new(0, sp.X, 0, sp.Y)
+dLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+dLbl.BackgroundTransparency = 1
+dLbl.Text = killed and string.format("-%d KILL!", math.ceil(diff)) or string.format("-%d", math.ceil(diff))
+dLbl.Font = Enum.Font.GothamBlack
+dLbl.TextSize = killed and 18 or 15
+dLbl.TextColor3 = killed and EXT.NEON.Crimson or EXT.NEON.Pink
+EXT.TweenService:Create(dLbl, TweenInfo.new(0.6), {Position = UDim2.new(0, sp.X, 0, sp.Y - 40), TextTransparency = 1}):Play()
+task.delay(0.65, function() if dLbl then dLbl:Destroy() end end)
+end
+end
+if killed and EXT.dissolveOn then
+for _, p in ipairs(m:GetDescendants()) do
+if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+p.Anchored = true
+p.CanCollide = false
+p.Material = Enum.Material.Neon
+EXT.TweenService:Create(p, TweenInfo.new(0.55), {Color = EXT.NEON.Pink, Transparency = 1}):Play()
+end
+end
+end
+end
+end)
+end
+for _, o in ipairs(EXT.Workspace:GetDescendants()) do if o:IsA("Model") and o:FindFirstChildOfClass("Humanoid") then EXT.hookModel(o) end end
+EXT.Workspace.DescendantAdded:Connect(function(o) if o:IsA("Humanoid") and o.Parent then EXT.hookModel(o.Parent) end end)
+EXT.toggle(EXT.pages.Random, "Neon Hitmarker", false, function(s) EXT.hmOn = s end)
+EXT.toggle(EXT.pages.Random, "Hit Sound Effect", false, function(s) EXT.sndOn = s end)
+EXT.toggle(EXT.pages.Random, "Floating Damage Counter", false, function(s) EXT.dmgOn = s end)
+EXT.toggle(EXT.pages.Random, "Enemy Kill Neon Dissolve", false, function(s) EXT.dissolveOn = s end)
+-- ============================================================================
+-- 5. MISC PAGE: FREE CAMERA (RMB + WASD) & BINOCULAR ZOOM KEY (Z)
+-- ============================================================================
+EXT.header(EXT.pages.Misc, "Free Camera & Binocular Zoom")
+EXT.fcOn, EXT.fcSpd, EXT.fcPos, EXT.fcRot, EXT.fcConn, EXT.fcMouse, EXT.savedAnch = false, 65, Vector3.zero, Vector2.zero, nil, nil, false
+function EXT.stopFC()
+if EXT.fcConn then EXT.fcConn:Disconnect() EXT.fcConn = nil end
+if EXT.fcMouse then EXT.fcMouse:Disconnect() EXT.fcMouse = nil end
+EXT.UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+local root = EXT.player.Character and EXT.player.Character:FindFirstChild("HumanoidRootPart")
+if root then root.Anchored = EXT.savedAnch end
+EXT.Camera.CameraType = Enum.CameraType.Custom
+end
+function EXT.startFC()
+EXT.stopFC()
+local root = EXT.player.Character and EXT.player.Character:FindFirstChild("HumanoidRootPart")
+if root then EXT.savedAnch = root.Anchored root.Anchored = true end
+EXT.fcPos = EXT.Camera.CFrame.Position
+local rx, ry, _ = EXT.Camera.CFrame:ToEulerAnglesYXZ()
+EXT.fcRot = Vector2.new(rx, ry)
+EXT.Camera.CameraType = Enum.CameraType.Scriptable
+EXT.fcMouse = EXT.UserInputService.InputChanged:Connect(function(inp)
+if not EXT.fcOn then return end
+if inp.UserInputType == Enum.UserInputType.MouseMovement and EXT.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+EXT.UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+EXT.fcRot = Vector2.new(math.clamp(EXT.fcRot.X - inp.Delta.Y * 0.004, -1.52, 1.52), EXT.fcRot.Y - inp.Delta.X * 0.004)
+elseif not EXT.UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+EXT.UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+end
+end)
+EXT.fcConn = EXT.RunService.RenderStepped:Connect(function(dt)
+if not EXT.fcOn then return end
+local rCF = CFrame.fromEulerAnglesYXZ(EXT.fcRot.X, EXT.fcRot.Y, 0)
+local mv = Vector3.zero
+if EXT.UserInputService:IsKeyDown(Enum.KeyCode.W) then mv += rCF.LookVector end
+if EXT.UserInputService:IsKeyDown(Enum.KeyCode.S) then mv -= rCF.LookVector end
+if EXT.UserInputService:IsKeyDown(Enum.KeyCode.A) then mv -= rCF.RightVector end
+if EXT.UserInputService:IsKeyDown(Enum.KeyCode.D) then mv += rCF.RightVector end
+if EXT.UserInputService:IsKeyDown(Enum.KeyCode.Space) or EXT.UserInputService:IsKeyDown(Enum.KeyCode.E) then mv += Vector3.new(0, 1, 0) end
+if EXT.UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or EXT.UserInputService:IsKeyDown(Enum.KeyCode.Q) then mv -= Vector3.new(0, 1, 0) end
+if mv.Magnitude > 0 then mv = mv.Unit end
+EXT.fcPos += mv * (EXT.fcSpd * (EXT.UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) and 2.5 or 1) * dt)
+EXT.Camera.CFrame = CFrame.new(EXT.fcPos) * rCF
+end)
+end
+EXT.toggle(EXT.pages.Misc, "Free Camera (RMB + WASD)", false, function(s) EXT.fcOn = s if s then EXT.startFC() else EXT.stopFC() end end)
+EXT.slider(EXT.pages.Misc, "Free Camera Speed", 10, 400, 65, "", function(v) EXT.fcSpd = v end)
+EXT.zoomOn, EXT.zooming = false, false
+EXT.toggle(EXT.pages.Misc, "Binocular Zoom (Hold Z)", false, function(s)
+EXT.zoomOn = s
+if not s and EXT.zooming then EXT.zooming = false EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.25), {FieldOfView = 70}):Play() end
+end)
+EXT.UserInputService.InputBegan:Connect(function(inp, gp)
+if not gp and EXT.zoomOn and inp.KeyCode == Enum.KeyCode.Z then
+EXT.zooming = true
+EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.22), {FieldOfView = 18}):Play()
+end
+end)
+EXT.UserInputService.InputEnded:Connect(function(inp)
+if EXT.zooming and inp.KeyCode == Enum.KeyCode.Z then
+EXT.zooming = false
+EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.25), {FieldOfView = 70}):Play()
+end
+end)
+EXT.toast("MeowHub Addon", "Все модули успешно загружены!", EXT.NEON.Mint)
