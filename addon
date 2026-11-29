@@ -1,5 +1,5 @@
 -- ============================================================================
--- MEOW HUB • ADDON MODULE (100% CLEAN SYNTAX • NO ROOT RETURN)
+-- MEOW HUB • ПОЛНЫЙ ЧИСТЫЙ ADDON.LUA (БЕЗ СКЛЕЕК И ОШИБОК)
 -- ============================================================================
 do
 	local EXT = {}
@@ -9,6 +9,7 @@ do
 	EXT.UserInputService = game:GetService("UserInputService")
 	EXT.RunService = game:GetService("RunService")
 	EXT.SoundService = game:GetService("SoundService")
+	EXT.Lighting = game:GetService("Lighting")
 	EXT.Workspace = game:GetService("Workspace")
 	EXT.Camera = EXT.Workspace.CurrentCamera
 
@@ -30,15 +31,22 @@ do
 		return c
 	end
 
+	-- Удаляем старые объекты аддона при перезапуске
 	for _, oldName in ipairs({"MeowExtHudGui", "MeowSpiderSenseGhosts"}) do
 		local oldObj = EXT.playerGui:FindFirstChild(oldName) or EXT.Workspace:FindFirstChild(oldName)
 		if oldObj then oldObj:Destroy() end
 	end
 
+	-- Ждём окно MeowHubUI и завершение интро-заставки с лапкой
 	EXT.hubGui = EXT.playerGui:WaitForChild("MeowHubUI", 15)
 	if not EXT.hubGui then
-		warn("[MeowHub Addon] Сначала запусти основной скрипт MeowHub!")
+		warn("[MeowHub Addon] Сначала запусти основной файл MeowHub!")
 		return
+	end
+
+	local intro = EXT.playerGui:FindFirstChild("MeowIntroUI")
+	while intro and intro.Parent do
+		task.wait(0.1)
 	end
 
 	EXT.mainWin = EXT.hubGui:FindFirstChildOfClass("Frame")
@@ -62,7 +70,9 @@ do
 		end
 	end
 
+	-- ========================================================================
 	-- 1. LIVE WATERMARK & TOAST NOTIFICATIONS
+	-- ========================================================================
 	EXT.hudGui = Instance.new("ScreenGui", EXT.playerGui)
 	EXT.hudGui.Name = "MeowExtHudGui"
 	EXT.hudGui.ResetOnSpawn = false
@@ -277,19 +287,18 @@ do
 	EXT.wmLbl.Position = UDim2.new(0, 10, 0, 0)
 	EXT.wmLbl.BackgroundTransparency = 1
 	EXT.wmLbl.Font = Enum.Font.GothamBold
-	EXT.wmLbl.TextSize = 11.5
-	EXT.wmLbl.TextColor3 = Color3.fromRGB(248, 245, 255)
-	EXT.wmLbl.TextXAlignment = Enum.TextXAlignment.Left
-
-	EXT.fpsFrames, EXT.fpsTick = 0, os.clock()
-	EXT.RunService.RenderStepped:Connect(function()
-		EXT.fpsFrames += 1
-		local now = os.clock()
-		if now - EXT.fpsTick >= 0.5 then
-			local fps = math.floor(EXT.fpsFrames / (now - EXT.fpsTick) + 0.5)
-			EXT.fpsFrames = 0
-			EXT.fpsTick = now
-			if EXT.wm.Visible then
+EXT.wmLbl.TextSize = 11.5
+EXT.wmLbl.TextColor3 = Color3.fromRGB(248, 245, 255)
+EXT.wmLbl.TextXAlignment = Enum.TextXAlignment.Left
+EXT.fpsFrames, EXT.fpsTick = 0, os.clock()
+EXT.RunService.RenderStepped:Connect(function()
+EXT.fpsFrames += 1
+local now = os.clock()
+if now - EXT.fpsTick >= 0.5 then
+local fps = math.floor(EXT.fpsFrames / (now - EXT.fpsTick) + 0.5)
+EXT.fpsFrames = 0
+EXT.fpsTick = now
+if EXT.wm.Visible then
 local ping = math.floor(EXT.player:GetNetworkPing() * 1000)
 local list = {}
 for k, _ in pairs(EXT.activeModules) do table.insert(list, k) end
@@ -301,7 +310,9 @@ end
 end)
 EXT.toggle(EXT.pages.Settings, "Live Watermark (FPS & Ping)", true, function(s) EXT.wm.Visible = s end)
 EXT.toggle(EXT.pages.Settings, "Meow Toast Notifications", true, function(s) EXT.toastsOn = s end)
--- 2. PLAYER LIST: TP & VIEW
+-- ========================================================================
+-- 2. PLAYER PAGE: SERVER PLAYERS (TP & VIEW)
+-- ========================================================================
 EXT.header(EXT.pages.Player, "Server Players • Teleport & Spectate")
 EXT.spectatePlr = nil
 local pCard = Instance.new("Frame", EXT.pages.Player)
@@ -408,7 +419,110 @@ if hum then EXT.Camera.CameraSubject = hum end
 end
 task.defer(EXT.refreshPlayers)
 end)
--- 3. NEON TRACERS
+-- ========================================================================
+-- 3. VISUALS PAGE: NO FOG/SHADOWS, SKY VIBE (6 ЦВЕТОВ) И TRACERS
+-- ========================================================================
+EXT.header(EXT.pages.Visuals, "Atmosphere, No Fog & Sky Vibe")
+EXT.origFogEnd = EXT.Lighting.FogEnd
+EXT.origFogStart = EXT.Lighting.FogStart
+EXT.origFogColor = EXT.Lighting.FogColor
+EXT.origShadows = EXT.Lighting.GlobalShadows
+EXT.origAmbient = EXT.Lighting.Ambient
+EXT.origOutdoor = EXT.Lighting.OutdoorAmbient
+EXT.noFogOn = false
+EXT.skyTint = nil
+EXT.toggle(EXT.pages.Visuals, "No Fog, No Shadows & Max Render", false, function(state)
+EXT.noFogOn = state
+if state then
+EXT.Lighting.FogEnd = 10000000
+EXT.Lighting.FogStart = 9999999
+EXT.Lighting.GlobalShadows = false
+pcall(function()
+EXT.Workspace.StreamingEnabled = false
+EXT.player.CameraMaxZoomDistance = 100000
+end)
+for _, d in ipairs(EXT.Lighting:GetChildren()) do
+if d:IsA("Atmosphere") then
+d:SetAttribute("OrigDensity", d.Density)
+d.Density = 0
+d.Haze = 0
+end
+end
+else
+EXT.Lighting.FogEnd = EXT.origFogEnd
+EXT.Lighting.FogStart = EXT.origFogStart
+EXT.Lighting.GlobalShadows = EXT.origShadows
+for _, d in ipairs(EXT.Lighting:GetChildren()) do
+if d:IsA("Atmosphere") and d:GetAttribute("OrigDensity") then
+d.Density = d:GetAttribute("OrigDensity")
+end
+end
+end
+end)
+EXT.RunService.RenderStepped:Connect(function()
+if EXT.noFogOn and EXT.Lighting.FogEnd < 9000000 then
+EXT.Lighting.FogEnd = 10000000
+EXT.Lighting.GlobalShadows = false
+end
+end)
+local skyList = {
+{Name = "Default", Amb = EXT.origAmbient, Out = EXT.origOutdoor, Fog = EXT.origFogColor, Tint = Color3.fromRGB(255, 255, 255), Sat = 0},
+{Name = "Cyber Pink", Amb = Color3.fromRGB(145, 70, 140), Out = Color3.fromRGB(190, 95, 175), Fog = Color3.fromRGB(220, 110, 195), Tint = Color3.fromRGB(255, 210, 245), Sat = 0.15},
+{Name = "Deep Violet", Amb = Color3.fromRGB(90, 65, 165), Out = Color3.fromRGB(125, 90, 215), Fog = Color3.fromRGB(130, 85, 225), Tint = Color3.fromRGB(225, 210, 255), Sat = 0.15},
+{Name = "Midnight Blue", Amb = Color3.fromRGB(55, 95, 165), Out = Color3.fromRGB(80, 135, 220), Fog = Color3.fromRGB(75, 130, 225), Tint = Color3.fromRGB(205, 230, 255), Sat = 0.12},
+{Name = "Sunset Gold", Amb = Color3.fromRGB(165, 105, 65), Out = Color3.fromRGB(225, 145, 85), Fog = Color3.fromRGB(245, 160, 95), Tint = Color3.fromRGB(255, 230, 200), Sat = 0.15},
+{Name = "Crimson Night", Amb = Color3.fromRGB(145, 45, 65), Out = Color3.fromRGB(195, 60, 85), Fog = Color3.fromRGB(200, 55, 80), Tint = Color3.fromRGB(255, 205, 215), Sat = 0.15}
+}
+local skyCard = Instance.new("Frame", EXT.pages.Visuals)
+skyCard.Size = UDim2.new(1, 0, 0, 96)
+skyCard.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
+skyCard.BackgroundTransparency = 0.35
+EXT.corner(skyCard, 12)
+local skyTit = Instance.new("TextLabel", skyCard)
+skyTit.Size = UDim2.new(1, -28, 0, 22)
+skyTit.Position = UDim2.new(0, 14, 0, 8)
+skyTit.BackgroundTransparency = 1
+skyTit.Text = "Sky, Fog & Shadows Vibe"
+skyTit.Font = Enum.Font.GothamSemibold
+skyTit.TextSize = 13
+skyTit.TextColor3 = Color3.fromRGB(246, 244, 255)
+skyTit.TextXAlignment = Enum.TextXAlignment.Left
+local skyHolder = Instance.new("Frame", skyCard)
+skyHolder.Size = UDim2.new(1, -28, 0, 54)
+skyHolder.Position = UDim2.new(0, 14, 0, 34)
+skyHolder.BackgroundTransparency = 1
+local skyGrid = Instance.new("UIGridLayout", skyHolder)
+skyGrid.CellSize = UDim2.new(0, 118, 0, 24)
+skyGrid.CellPadding = UDim2.new(0, 6, 0, 5)
+for idx, sData in ipairs(skyList) do
+local b = Instance.new("TextButton", skyHolder)
+b.BackgroundColor3 = (idx == 1) and Color3.fromRGB(32, 30, 48) or sData.Out
+b.Text = sData.Name
+b.Font = Enum.Font.GothamBold
+b.TextSize = 11
+b.TextColor3 = Color3.fromRGB(255, 255, 255)
+EXT.corner(b, 7)
+b.MouseButton1Click:Connect(function()
+if idx == 1 then
+EXT.Lighting.Ambient = EXT.origAmbient
+EXT.Lighting.OutdoorAmbient = EXT.origOutdoor
+if not EXT.noFogOn then EXT.Lighting.FogColor = EXT.origFogColor end
+if EXT.skyTint then EXT.skyTint:Destroy() EXT.skyTint = nil end
+else
+EXT.Lighting.Ambient = sData.Amb
+EXT.Lighting.OutdoorAmbient = sData.Out
+if not EXT.noFogOn then EXT.Lighting.FogColor = sData.Fog end
+if not EXT.skyTint or not EXT.skyTint.Parent then
+EXT.skyTint = EXT.Lighting:FindFirstChild("MeowAtmosphereCC") or Instance.new("ColorCorrectionEffect", EXT.Lighting)
+EXT.skyTint.Name = "MeowAtmosphereCC"
+end
+EXT.skyTint.TintColor = sData.Tint
+EXT.skyTint.Saturation = sData.Sat
+end
+EXT.toast("Sky Vibe", "Theme: " .. sData.Name, sData.Out)
+end)
+end
+-- Neon Tracers
 EXT.header(EXT.pages.Visuals, "Neon Tracers (Snaplines)")
 EXT.tracersOn = false
 EXT.tracerDist = 1500
@@ -458,7 +572,9 @@ end
 end
 end
 end)
--- 4. SPIDER-SENSE & COMBAT FX
+-- ========================================================================
+-- 4. RANDOM PAGE: ПАУЧЬЕ ЧУТЬЁ (PREDICT / AFTERIMAGE) + COMBAT FX
+-- ========================================================================
 EXT.header(EXT.pages.Random, "Spider-Sense • PvP Ghost Silhouettes")
 EXT.senseOn = false
 EXT.senseMode = "Predict"
@@ -666,8 +782,51 @@ EXT.toggle(EXT.pages.Random, "Neon Hitmarker", false, function(s) EXT.hmOn = s e
 EXT.toggle(EXT.pages.Random, "Hit Sound Effect", false, function(s) EXT.sndOn = s end)
 EXT.toggle(EXT.pages.Random, "Floating Damage Counter", false, function(s) EXT.dmgOn = s end)
 EXT.toggle(EXT.pages.Random, "Enemy Kill Neon Dissolve", false, function(s) EXT.dissolveOn = s end)
--- 5. MISC: FREECAM & BINOCULAR ZOOM (Z)
-EXT.header(EXT.pages.Misc, "Free Camera & Binocular Zoom")
+-- ========================================================================
+-- 5. MISC PAGE: CAMERA FOV (30-160), FREE CAMERA & BINOCULAR ZOOM (Z)
+-- ========================================================================
+EXT.header(EXT.pages.Misc, "Custom Camera FOV & Zoom")
+EXT.customFovOn = false
+EXT.targetFov = 70
+EXT.zoomOn = false
+EXT.zooming = false
+EXT.toggle(EXT.pages.Misc, "Custom Camera FOV", false, function(s)
+EXT.customFovOn = s
+if not EXT.zooming and EXT.Camera then
+EXT.Camera.FieldOfView = s and EXT.targetFov or 70
+end
+end)
+EXT.slider(EXT.pages.Misc, "Camera FOV", 30, 160, 70, "°", function(v)
+EXT.targetFov = v
+if EXT.customFovOn and not EXT.zooming and EXT.Camera then
+EXT.Camera.FieldOfView = v
+end
+end)
+EXT.toggle(EXT.pages.Misc, "Binocular Zoom (Hold Z)", false, function(s)
+EXT.zoomOn = s
+if not s and EXT.zooming then
+EXT.zooming = false
+EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.25), {FieldOfView = EXT.customFovOn and EXT.targetFov or 70}):Play()
+end
+end)
+EXT.UserInputService.InputBegan:Connect(function(inp, gp)
+if not gp and EXT.zoomOn and inp.KeyCode == Enum.KeyCode.Z then
+EXT.zooming = true
+EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.22), {FieldOfView = 18}):Play()
+end
+end)
+EXT.UserInputService.InputEnded:Connect(function(inp)
+if EXT.zooming and inp.KeyCode == Enum.KeyCode.Z then
+EXT.zooming = false
+EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.25), {FieldOfView = EXT.customFovOn and EXT.targetFov or 70}):Play()
+end
+end)
+EXT.RunService.RenderStepped:Connect(function()
+if EXT.customFovOn and not EXT.zooming and EXT.Camera then
+EXT.Camera.FieldOfView = EXT.targetFov
+end
+end)
+EXT.header(EXT.pages.Misc, "Free Camera (RMB + WASD)")
 EXT.fcOn, EXT.fcSpd, EXT.fcPos, EXT.fcRot, EXT.fcConn, EXT.fcMouse, EXT.savedAnch = false, 65, Vector3.zero, Vector2.zero, nil, nil, false
 function EXT.stopFC()
 if EXT.fcConn then EXT.fcConn:Disconnect() EXT.fcConn = nil end
@@ -711,133 +870,5 @@ end)
 end
 EXT.toggle(EXT.pages.Misc, "Free Camera (RMB + WASD)", false, function(s) EXT.fcOn = s if s then EXT.startFC() else EXT.stopFC() end end)
 EXT.slider(EXT.pages.Misc, "Free Camera Speed", 10, 400, 65, "", function(v) EXT.fcSpd = v end)
-EXT.zoomOn, EXT.zooming = false, false
-EXT.toggle(EXT.pages.Misc, "Binocular Zoom (Hold Z)", false, function(s)
-EXT.zoomOn = s
-if not s and EXT.zooming then EXT.zooming = false EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.25), {FieldOfView = 70}):Play() end
-end)
-EXT.UserInputService.InputBegan:Connect(function(inp, gp)
-if not gp and EXT.zoomOn and inp.KeyCode == Enum.KeyCode.Z then
-EXT.zooming = true
-EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.22), {FieldOfView = 18}):Play()
-end
-end)
-EXT.UserInputService.InputEnded:Connect(function(inp)
-if EXT.zooming and inp.KeyCode == Enum.KeyCode.Z then
-EXT.zooming = false
-EXT.TweenService:Create(EXT.Camera, TweenInfo.new(0.25), {FieldOfView = 70}):Play()
-	-- 6. ВОЗВРАТ ФУНКЦИЙ НЕБА, ТУМАНА И ТЕНЕЙ В ВКЛАДКУ VISUALS
-	EXT.header(EXT.pages.Visuals, "Atmosphere, No Fog & Sky Vibe")
-
-	local Lighting = game:GetService("Lighting")
-	local origFogEnd = Lighting.FogEnd
-	local origFogStart = Lighting.FogStart
-	local origFogColor = Lighting.FogColor
-	local origShadows = Lighting.GlobalShadows
-	local origAmbient = Lighting.Ambient
-	local origOutdoor = Lighting.OutdoorAmbient
-	local noFogOn = false
-	local skyTint = nil
-
-	EXT.toggle(EXT.pages.Visuals, "No Fog, No Shadows & Max Render", false, function(state)
-		noFogOn = state
-		if state then
-			Lighting.FogEnd = 10000000
-			Lighting.FogStart = 9999999
-			Lighting.GlobalShadows = false
-			pcall(function()
-				EXT.Workspace.StreamingEnabled = false
-				EXT.player.CameraMaxZoomDistance = 100000
-			end)
-			for _, d in ipairs(Lighting:GetChildren()) do
-				if d:IsA("Atmosphere") then
-					d:SetAttribute("OrigDensity", d.Density)
-					d.Density = 0
-					d.Haze = 0
-				end
-			end
-		else
-			Lighting.FogEnd = origFogEnd
-			Lighting.FogStart = origFogStart
-			Lighting.GlobalShadows = origShadows
-			for _, d in ipairs(Lighting:GetChildren()) do
-				if d:IsA("Atmosphere") and d:GetAttribute("OrigDensity") then
-					d.Density = d:GetAttribute("OrigDensity")
-				end
-			end
-		end
-	end)
-
-	EXT.RunService.RenderStepped:Connect(function()
-		if noFogOn and Lighting.FogEnd < 9000000 then
-			Lighting.FogEnd = 10000000
-			Lighting.GlobalShadows = false
-		end
-	end)
-
-	local skyList = {
-		{Name = "Default", Amb = origAmbient, Out = origOutdoor, Fog = origFogColor, Tint = Color3.fromRGB(255, 255, 255), Sat = 0},
-		{Name = "Cyber Pink", Amb = Color3.fromRGB(145, 70, 140), Out = Color3.fromRGB(190, 95, 175), Fog = Color3.fromRGB(220, 110, 195), Tint = Color3.fromRGB(255, 210, 245), Sat = 0.15},
-		{Name = "Deep Violet", Amb = Color3.fromRGB(90, 65, 165), Out = Color3.fromRGB(125, 90, 215), Fog = Color3.fromRGB(130, 85, 225), Tint = Color3.fromRGB(225, 210, 255), Sat = 0.15},
-		{Name = "Midnight Blue", Amb = Color3.fromRGB(55, 95, 165), Out = Color3.fromRGB(80, 135, 220), Fog = Color3.fromRGB(75, 130, 225), Tint = Color3.fromRGB(205, 230, 255), Sat = 0.12},
-		{Name = "Sunset Gold", Amb = Color3.fromRGB(165, 105, 65), Out = Color3.fromRGB(225, 145, 85), Fog = Color3.fromRGB(245, 160, 95), Tint = Color3.fromRGB(255, 230, 200), Sat = 0.15},
-		{Name = "Crimson Night", Amb = Color3.fromRGB(145, 45, 65), Out = Color3.fromRGB(195, 60, 85), Fog = Color3.fromRGB(200, 55, 80), Tint = Color3.fromRGB(255, 205, 215), Sat = 0.15}
-	}
-
-	local skyCard = Instance.new("Frame", EXT.pages.Visuals)
-	skyCard.Size = UDim2.new(1, 0, 0, 96)
-	skyCard.BackgroundColor3 = Color3.fromRGB(23, 21, 36)
-	skyCard.BackgroundTransparency = 0.35
-	EXT.corner(skyCard, 12)
-
-	local skyTit = Instance.new("TextLabel", skyCard)
-	skyTit.Size = UDim2.new(1, -28, 0, 22)
-	skyTit.Position = UDim2.new(0, 14, 0, 8)
-	skyTit.BackgroundTransparency = 1
-	skyTit.Text = "Sky, Fog & Shadows Vibe"
-	skyTit.Font = Enum.Font.GothamSemibold
-	skyTit.TextSize = 13
-	skyTit.TextColor3 = Color3.fromRGB(246, 244, 255)
-	skyTit.TextXAlignment = Enum.TextXAlignment.Left
-
-	local skyHolder = Instance.new("Frame", skyCard)
-	skyHolder.Size = UDim2.new(1, -28, 0, 54)
-	skyHolder.Position = UDim2.new(0, 14, 0, 34)
-	skyHolder.BackgroundTransparency = 1
-	local skyGrid = Instance.new("UIGridLayout", skyHolder)
-	skyGrid.CellSize = UDim2.new(0, 118, 0, 24)
-	skyGrid.CellPadding = UDim2.new(0, 6, 0, 5)
-
-	for idx, sData in ipairs(skyList) do
-		local b = Instance.new("TextButton", skyHolder)
-		b.BackgroundColor3 = (idx == 1) and Color3.fromRGB(32, 30, 48) or sData.Out
-		b.Text = sData.Name
-		b.Font = Enum.Font.GothamBold
-		b.TextSize = 11
-		b.TextColor3 = Color3.fromRGB(255, 255, 255)
-		EXT.corner(b, 7)
-		b.MouseButton1Click:Connect(function()
-			if idx == 1 then
-				Lighting.Ambient = origAmbient
-				Lighting.OutdoorAmbient = origOutdoor
-				if not noFogOn then Lighting.FogColor = origFogColor end
-				if skyTint then skyTint:Destroy() skyTint = nil end
-			else
-				Lighting.Ambient = sData.Amb
-				Lighting.OutdoorAmbient = sData.Out
-				if not noFogOn then Lighting.FogColor = sData.Fog end
-				if not skyTint or not skyTint.Parent then
-					skyTint = Lighting:FindFirstChild("MeowAtmosphereCC") or Instance.new("ColorCorrectionEffect", Lighting)
-					skyTint.Name = "MeowAtmosphereCC"
-				end
-				skyTint.TintColor = sData.Tint
-				skyTint.Saturation = sData.Sat
-			end
-			EXT.toast("Sky Vibe", "Theme: " .. sData.Name, sData.Out)
-		end)
-	end
-
-end
-end)
 EXT.toast("MeowHub Addon", "Все модули успешно загружены!", EXT.NEON.Mint)
 end
